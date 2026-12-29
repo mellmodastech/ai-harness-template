@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  commit-lint:
+    name: Validar formato dos commits
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checar mensagens de commit do PR
+        run: |
+          # Gerar com os MODULES reais do projeto (separados por |)
+          REGEX='^\[({{PREFIX}}-(MOD1|MOD2|MOD3)-[0-9]{3}|{{PREFIX}}-CONSTITUTION)\] (feat|fix|refactor|perf|test|docs|chore|ci): .{5,72}$'
+          BASE=${{ github.event.pull_request.base.sha }}
+          HEAD=${{ github.event.pull_request.head.sha }}
+          git log --format="%s" "${BASE}..${HEAD}" | while IFS= read -r msg; do
+            if ! echo "$msg" | grep -qP "$REGEX"; then
+              echo "Commit inválido: $msg"
+              echo "Formato esperado: [{{PREFIX}}-MOD-NNN] tipo: descrição (5-72 chars)"
+              exit 1
+            fi
+          done
+
+      - name: Rejeitar trailers de atribuição de IA
+        run: |
+          BASE=${{ github.event.pull_request.base.sha }}
+          HEAD=${{ github.event.pull_request.head.sha }}
+          if git log --format="%B" "${BASE}..${HEAD}" | grep -qiE '^(Co-authored-by:.*(claude|anthropic|gpt|openai|copilot|gemini)|Generated with)'; then
+            echo "Trailer de atribuição de IA é proibido neste repositório."
+            exit 1
+          fi
+
+  quality:
+    name: Quality Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Setup do toolchain conforme a stack (ex.: oven-sh/setup-bun@v2,
+      # astral-sh/setup-uv@v3, dtolnay/rust-toolchain@stable, actions/setup-go@v5)
+      - name: Setup toolchain
+        run: echo "TODO: configurar toolchain da stack"
+
+      - name: Instalar dependências
+        run: echo "TODO: {{INSTALL_CMD}}"
+
+      - name: Lint
+        run: echo "TODO: {{LINT_CMD}}"
+
+      - name: Typecheck
+        run: echo "TODO: {{TYPECHECK_CMD}}"
+
+      - name: Testes
+        run: echo "TODO: {{TEST_CMD}}"
+
+      - name: Build
+        run: echo "TODO: {{BUILD_CMD}}"
+
+  docker:
+    name: Build & Push Docker (GHCR)
+    runs-on: ubuntu-latest
+    needs: quality
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login no GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Metadados da imagem
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=sha,prefix=,format=short
+            type=raw,value=latest
+
+      - name: Build e Push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

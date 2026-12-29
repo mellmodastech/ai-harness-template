@@ -1,0 +1,35 @@
+services:
+  app:
+    build: .
+    container_name: {{PROJECT_NAME}}_app
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "{{APP_PORT}}:{{APP_PORT}}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:{{APP_PORT}}{{HEALTH_PATH}} || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Banco local (descomente se o projeto usar PostgreSQL)
+  # postgres:
+  #   image: postgres:16-alpine
+  #   container_name: {{PROJECT_NAME}}_db
+  #   restart: unless-stopped
+  #   environment:
+  #     POSTGRES_USER: app
+  #     POSTGRES_PASSWORD: app
+  #     POSTGRES_DB: app
+  #   ports:
+  #     - "5432:5432"
+  #   volumes:
+  #     - pgdata:/var/lib/postgresql/data
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U app"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+
+# volumes:
+#   pgdata:
